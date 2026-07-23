@@ -1,0 +1,6 @@
+{
+  "name": "EcoGold - Bank Sampah & Emas Digital",
+  "description": "Aplikasi Bank Sampah modern dengan sistem tabungan emas Digital. Dilengkapi fitur edukasi, penjemputan sampah, dan portal admin untuk pengelolaan ribuan nasabah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account information and environmental impact statistics",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["nasabah", "petugas", "admin"] },
+        "balanceIdr": { "type": "number" },
+        "goldGrams": { "type": "number" },
+        "totalWasteKg": { "type": "number" },
+        "impact": {
+          "type": "object",
+          "properties": {
+            "co2Saved": { "type": "number" },
+            "treesSaved": { "type": "number" },
+            "waterSaved": { "type": "number" },
+            "energySaved": { "type": "number" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "balanceIdr", "goldGrams"]
+    },
+    "Transaction": {
+      "title": "Transaction Record",
+      "description": "Record of waste deposit, gold conversion, or pickup request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "type": { "type": "string", "enum": ["setor", "tukar", "pickup"] },
+        "status": { "type": "string", "enum": ["pending", "completed", "rejected"] },
+        "wasteItems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": { "type": "string" },
+              "weight": { "type": "number" },
+              "idrAmount": { "type": "number" }
+            }
+          }
+        },
+        "idrAmount": { "type": "number" },
+        "goldGrams": { "type": "number" },
+        "goldPriceAtTime": { "type": "number" },
+        "address": { "type": "string" },
+        "scheduledDate": { "type": "string" },
+        "scheduledTime": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "status", "createdAt"]
+    },
+    "GlobalConfig": {
+      "title": "Global Prices and Config",
+      "description": "Daily market prices for waste and gold",
+      "type": "object",
+      "properties": {
+        "goldPricePerGram": { "type": "number" },
+        "wastePrices": {
+          "type": "object",
+          "properties": {
+            "plastic": { "type": "number" },
+            "paper": { "type": "number" },
+            "metal": { "type": "number" },
+            "glass": { "type": "number" }
+          }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Contains user profile and wallet data"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "User's history of waste deposits, gold conversions, and pickups"
+    },
+    "/pickups/{pickupId}": {
+      "schema": "Transaction",
+      "description": "Global pickup requests for admin/petugas view"
+    },
+    "/config/prices": {
+      "schema": "GlobalConfig",
+      "description": "Global market rates"
+    }
+  }
+}

@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'rahesesamudrazidan@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Collections ---
+
+    match /users/{userId} {
+      function isValidUser(data) {
+        return data.uid == userId
+          && data.name is string && data.name.size() <= 100
+          && data.email is string && data.email.size() <= 100
+          && data.role in ['nasabah', 'petugas', 'admin']
+          && data.balanceIdr is number && data.balanceIdr >= 0
+          && data.goldGrams is number && data.goldGrams >= 0
+          && data.totalWasteKg is number && data.totalWasteKg >= 0
+          && data.impact is map
+          && (data.keys().hasAll(['uid', 'name', 'email', 'role', 'balanceIdr', 'goldGrams', 'totalWasteKg', 'impact', 'createdAt', 'updatedAt']) && data.keys().size() == 10);
+      }
+
+      allow get: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create: if isOwner(userId) && isValidUser(incoming())
+        && incoming().balanceIdr == 0
+        && incoming().goldGrams == 0
+        && (incoming().role == 'nasabah' || (incoming().role == 'admin' && request.auth.token.email == 'rahesesamudrazidan@gmail.com'))
+        && incoming().createdAt == request.time;
+
+      allow update: if (isOwner(userId) || isAdmin()) && isValidUser(incoming()) && (
+        // Action: Update Stats/Wallet (Internal app logic)
+        incoming().diff(existing()).affectedKeys().hasAny(['balanceIdr', 'goldGrams', 'totalWasteKg', 'impact', 'updatedAt']) ||
+        // Action: Update Profile
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'updatedAt']) ||
+        // Action: Admin managing roles
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+      );
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      function isValidTransaction(data) {
+        return data.userId == userId
+          && data.type in ['setor', 'tukar', 'pickup']
+          && data.status in ['completed', 'pending', 'rejected']
+          && (data.type == 'setor' ? (data.wasteItems is list && data.wasteItems.size() > 0) : true)
+          && (data.type == 'pickup' ? (data.address is string && data.address.size() <= 500) : true)
+          && data.idrAmount is number
+          && data.createdAt == request.time;
+      }
+
+      allow get, list: if isOwner(userId) || isAdmin();
+      
+      allow create: if isOwner(userId) && isValidId(transactionId) && isValidTransaction(incoming())
+        && existsAfter(/databases/$(database)/documents/users/$(userId));
+
+      allow update: if (isOwner(userId) || isAdmin()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+      );
+    }
+
+    match /pickups/{pickupId} {
+      function isValidPickup(data) {
+        return data.userId is string
+          && data.type == 'pickup'
+          && data.status in ['completed', 'pending', 'rejected']
+          && data.address is string && data.address.size() <= 500
+          && data.scheduledDate is string
+          && data.scheduledTime is string
+          && data.idrAmount is number
+          && data.createdAt == request.time;
+      }
+
+      allow read: if isSignedIn() && (isOwner(resource.data.userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isOwner(incoming().userId) && isValidPickup(incoming());
+      allow update: if isAdmin() && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+      );
+    }
+
+    match /config/prices {
+      function isValidPrices(data) {
+        return data.goldPricePerGram is number && data.goldPricePerGram > 0
+          && data.wastePrices is map
+          && data.updatedAt == request.time;
+      }
+
+      allow read: if isSignedIn();
+      allow write: if isAdmin() && isValidPrices(incoming());
+    }
+
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+    }
+  }
+}
